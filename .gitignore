@@ -1,0 +1,9 @@
+/.streamlit
+/archive
+/Johor_PartB_Modelling_Martius.ipynb
+/partB_district_features.csv
+/tools
+PartA_State_Ablation/outputs/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/

@@ -1,0 +1,9 @@
+cohort,scored_target,model,n,Average miss (kg/ha/month),RMSE (kg/ha/month),R2 (%)
+All actual export months,Reconstructed yield,Climate warning model,77,152.9,194.9,37.7
+All actual export months,Reconstructed yield,Zero warning (normal yield),77,149.9,185.0,43.9
+All actual export months,Yield anomaly,Climate warning model,77,152.9,194.9,-14.1
+All actual export months,Yield anomaly,Zero warning (normal yield),77,149.9,185.0,-2.8
+Same main evaluation months,Reconstructed yield,Climate warning model,29,147.4,188.0,56.3
+Same main evaluation months,Reconstructed yield,Zero warning (normal yield),29,133.8,172.4,63.2
+Same main evaluation months,Yield anomaly,Climate warning model,29,147.4,188.0,-20.5
+Same main evaluation months,Yield anomaly,Zero warning (normal yield),29,133.8,172.4,-1.4

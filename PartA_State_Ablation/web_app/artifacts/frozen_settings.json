@@ -1,0 +1,42 @@
+{
+  "1": {
+    "candidate": 0,
+    "mean_development_MSE": 0.023498565135673916,
+    "settings": {
+      "min_samples_leaf": 2,
+      "max_depth": null,
+      "max_features": 1.0
+    },
+    "validation_months_per_variant": 24
+  },
+  "3": {
+    "candidate": 0,
+    "mean_development_MSE": 0.032021904895190356,
+    "settings": {
+      "min_samples_leaf": 2,
+      "max_depth": null,
+      "max_features": 1.0
+    },
+    "validation_months_per_variant": 24
+  },
+  "6": {
+    "candidate": 3,
+    "mean_development_MSE": 0.047447237868743906,
+    "settings": {
+      "min_samples_leaf": 2,
+      "max_depth": 8,
+      "max_features": 0.7
+    },
+    "validation_months_per_variant": 24
+  },
+  "12": {
+    "candidate": 0,
+    "mean_development_MSE": 0.01700865423932612,
+    "settings": {
+      "min_samples_leaf": 2,
+      "max_depth": null,
+      "max_features": 1.0
+    },
+    "validation_months_per_variant": 24
+  }
+}
