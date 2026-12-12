@@ -1,47 +1,131 @@
-"""Presentation demo: real-data state yield forecasts and climate warnings."""
+"""Simple Streamlit presentation demo using the existing state-ablation models."""
 from pathlib import Path
+from inspect import signature
+import hashlib
+import json
 import sys
 
-import altair as alt
 import pandas as pd
+import plotly.express as px
+import plotly.graph_objects as go
 import streamlit as st
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from prediction_service import ARTIFACTS, DATA_FILE, load_study, predict_month
+ROOT = Path(__file__).resolve().parent
+PROJECT = ROOT.parent
+sys.path.insert(0, str(PROJECT))
+from run_ablation import Settings, fit_model, load_inputs, make_design, predict_cohort
 
-st.set_page_config(page_title='Johor Yield Forecast', page_icon='🌴', layout='wide')
+DATA_FILE = PROJECT / 'data/state_features.csv'
+ARTIFACTS = ROOT / 'artifacts'
+CHART_CONFIG = {'displaylogo': False, 'scrollZoom': False}
+st.set_page_config(page_title='Johor Yield Explorer', page_icon='🌴', layout='wide')
 
 
-def light_chart(chart):
-    return (chart.configure(background='#ffffff')
-            .configure_view(stroke='#e2e8f0')
-            .configure_axis(labelColor='#334155', titleColor='#0f172a', gridColor='#e2e8f0',
-                            domainColor='#94a3b8', labelFontSize=12, titleFontSize=13)
-            .configure_legend(labelColor='#0f172a', titleColor='#0f172a', labelFontSize=13,
-                              symbolSize=120, labelLimit=280, orient='bottom')
-            .configure_title(color='#0f172a'))
+def stretch(render, *args, **kwargs):
+    parameters = signature(render).parameters
+    width = parameters.get('width')
+    # Older tables expose width=None but only accept an integer. Modern
+    # components advertise their string sizing API with a string default.
+    if width is not None and width.default in ('stretch', 'content'):
+        kwargs['width'] = 'stretch'
+    elif 'use_container_width' in parameters:
+        kwargs['use_container_width'] = True
+    return render(*args, **kwargs)
+
+def load_study():
+    manifest = json.loads((ARTIFACTS / 'manifest.json').read_text())
+    if hashlib.sha256(DATA_FILE.read_bytes()).hexdigest() != manifest['input_sha256']:
+        raise ValueError('The input dataset has changed since these settings were exported.')
+    for name, fingerprint in manifest['artifacts'].items():
+        if hashlib.sha256((ARTIFACTS / name).read_bytes()).hexdigest() != fingerprint:
+            raise ValueError(f'The saved study artifact has changed: {name}.')
+    data = load_inputs(DATA_FILE)
+    frozen = json.loads((ARTIFACTS / 'frozen_settings.json').read_text())
+    audit = pd.read_csv(ARTIFACTS / 'warning_audit.csv')
+    return data, frozen, audit
+
+def predict_month(target, lead):
+    data, frozen, audit = load_study()
+    date = pd.Timestamp(target)
+    if lead not in (1, 3, 6, 12) or date not in set(data.date) or date < pd.Timestamp('2023-01-01'):
+        raise ValueError('Choose a target in the supplied data from January 2023 onward and a supported lead.')
+    X, meta, groups = make_design(data, lead)
+    settings = Settings(**frozen[str(lead)]['settings'])
+    main = pd.concat([
+        predict_cohort(X, meta, groups[name], settings, [date], lead, name, trees=300)
+        for name in ('A0', 'A1')
+    ], ignore_index=True)
+    index = meta.index[meta.date.eq(date)][0]
+    inputs = pd.DataFrame({'Feature': X.columns, 'Value': X.loc[index].to_numpy(),
+                           'Used by': ['A0 and A1' if column in groups['A0'] else 'A1 only' for column in X.columns]})
+
+    # The warning is a separate one-month, annually fitted anomaly model.
+    WX, wm, wg = make_design(data, 1)
+    record = audit[audit.year.eq(date.year)].iloc[0]
+    fit_origin = pd.Timestamp(record.fit_origin)
+    warning_model, normal, ids = fit_model(
+        WX, wm, wg['A1'], Settings(**json.loads(record.settings)), fit_origin,
+        trees=300, target_mode='anomaly')
+    wi = wm.index[wm.date.eq(date)][0]
+    monthly_normal = float(normal.loc[date.month])
+    raw_anomaly = float(warning_model.predict(WX.loc[[wi], wg['A1']])[0])
+    warning = max(raw_anomaly + monthly_normal, 0) - monthly_normal
+    actual = float(main.iloc[0].y) if pd.notna(main.iloc[0].y) else None
+    return {'main': main, 'inputs': inputs, 'warning': warning,
+            'warning_normal': monthly_normal, 'warning_origin': date - pd.DateOffset(months=1),
+            'warning_fit_origin': fit_origin, 'warning_training_months': len(ids),
+            'warning_latest_label': wm.loc[ids].date.max(), 'actual': actual,
+            'actual_anomaly': actual - monthly_normal if actual is not None else None,
+            'target': date, 'lead': lead}
+
+
+def prediction_chart(frame, result, visible):
+    figure = go.Figure()
+    for name in ['Actual yield', 'A0', 'A1', 'Seasonal mean']:
+        points = frame[frame.Series.eq(name)].sort_values('date')
+        x, y = [], []
+        for segment in ['Evaluation', 'Selected replay']:
+            group = points[points.Segment.eq(segment)]
+            if not group.empty:
+                x += [None] + group.date.tolist()
+                y += [None] + group.Yield.tolist()
+        figure.add_trace(go.Scatter(
+            x=x, y=y, name=name, mode='lines+markers', connectgaps=False,
+            visible=True if name in visible else 'legendonly',
+            line=dict(width=2, dash='dash' if name == 'Seasonal mean' else 'solid'),
+            hovertemplate='%{y:.3f} t/ha/month<extra>%{fullData.name}</extra>'))
+    figure.add_shape(type='line', x0=result['target'], x1=result['target'],
+                     y0=0, y1=1, xref='x', yref='paper', line=dict(color='#94a3b8', dash='dot'))
+    figure.update_layout(height=390, xaxis_title='Target month', yaxis_title='Yield (t/ha/month)',
+                         legend=dict(orientation='h', y=-0.2), hovermode='x unified',
+                         uirevision=f"{result['target']}:{result['lead']}:{','.join(visible)}")
+    return figure
 
 
 def evaluation_bars(frame, metric, warning=False):
-    models = (['Climate warning model', 'Zero warning (normal yield)'] if warning else
-              ['A0', 'A1', 'Seasonal mean', 'Same month last year'])
-    colors = ['#059669', '#64748b'] if warning else ['#2563eb', '#059669', '#ea580c', '#7c3aed']
-    model_column = 'model' if warning else 'Model'
-    y_title = 'R² (%)' if metric == 'R2 (%)' else 'Error (kg/ha/month)'
-    base = alt.Chart(frame).encode(
-        y=alt.Y(f'{metric}:Q', title=y_title),
-        color=alt.Color(f'{model_column}:N', scale=alt.Scale(domain=models, range=colors),
-                        legend=alt.Legend(title='Prediction', orient='bottom', columns=2)),
-        tooltip=[alt.Tooltip(f'{model_column}:N', title='Prediction'), alt.Tooltip(f'{metric}:Q', format='.1f')])
+    frame = frame.copy()
     if warning:
-        base = base.encode(x=alt.X('model:N', title=None, sort=models, axis=alt.Axis(labels=False, ticks=False)))
+        figure = px.bar(frame, x='model', y=metric, color='model', text=metric,
+                        labels={'model': 'Prediction'})
     else:
-        base = base.encode(x=alt.X('Lead (months):O', title='Forecast lead (months)', axis=alt.Axis(labelAngle=0)),
-                           xOffset=alt.XOffset('Model:N', sort=models))
-    bars = base.mark_bar(cornerRadiusTopLeft=3, cornerRadiusTopRight=3)
-    labels = base.mark_text(dy=-8, color='#0f172a', fontSize=12).encode(text=alt.Text(f'{metric}:Q', format='.1f'))
-    zero = alt.Chart(pd.DataFrame({'zero': [0]})).mark_rule(color='#64748b').encode(y='zero:Q')
-    return light_chart((bars + labels + zero).properties(height=340))
+        frame['Lead (months)'] = frame['Lead (months)'].astype(str)
+        figure = px.bar(frame, x='Lead (months)', y=metric, color='Model',
+                        barmode='group', text=metric)
+    figure.update_traces(texttemplate='%{y:.1f}', textposition='outside', cliponaxis=False)
+    figure.update_layout(height=370, legend=dict(orientation='h', y=-0.25),
+                         yaxis_title='R² (%)' if metric == 'R2 (%)' else 'Error (kg/ha/month)')
+    return figure
+
+
+def warning_chart(history):
+    figure = go.Figure()
+    figure.add_trace(go.Scatter(x=history.date.tolist(), y=(history.elnino_warning * 1000).tolist(),
+                                name='Climate warning', mode='lines'))
+    figure.add_trace(go.Scatter(x=[history.date.min(), history.date.max()], y=[0, 0],
+                                name='Zero warning', mode='lines', line=dict(dash='dash')))
+    figure.update_layout(height=320, yaxis_title='Yield departure (kg/ha/month)',
+                         legend=dict(orientation='h', y=-0.2))
+    return figure
 
 
 @st.cache_data(show_spinner=False)
@@ -73,21 +157,6 @@ def chart_values(data, result):
     return pd.concat([frame, pd.DataFrame(new)], ignore_index=True).sort_values('date')
 
 
-def prediction_chart(frame, result, visible):
-    frame = frame[frame.Series.isin(visible)]
-    colors = alt.Scale(domain=['Actual yield', 'A0', 'A1', 'Seasonal mean'],
-                       range=['#111827', '#2563eb', '#059669', '#ea580c'])
-    base = alt.Chart(frame).encode(
-        x=alt.X('date:T', title='Target month'),
-        y=alt.Y('Yield:Q', title='Yield (t/ha/month)', scale=alt.Scale(zero=False)),
-        color=alt.Color('Series:N', scale=colors, legend=alt.Legend(title=None, orient='bottom')),
-        tooltip=[alt.Tooltip('date:T', title='Month', format='%b %Y'), 'Series:N',
-                 alt.Tooltip('Yield:Q', format='.3f')])
-    lines = base.mark_line(point=True).encode(detail='Segment:N')
-    selected = base.mark_point(size=160, filled=True)
-    selected.data = frame[frame.date.eq(result['target'])]
-    marker = alt.Chart(pd.DataFrame({'date': [result['target']]})).mark_rule(color='#94a3b8', strokeDash=[4, 4]).encode(x='date:T')
-    return light_chart((lines + selected + marker).properties(height=330))
 
 
 def change_month(step, dates):
@@ -95,7 +164,7 @@ def change_month(step, dates):
     st.session_state['target-month'] = dates[max(0, min(index + step, len(dates) - 1))]
 
 
-st.title('🌴 Johor yield forecast')
+st.title('Johor yield explorer')
 st.caption('Replay a forecast using recorded environmental data and the state-level Extra Trees models.')
 try:
     data, _, _ = load_study()
@@ -108,9 +177,12 @@ with intro_tab:
     st.subheader('Can climate information help forecast Johor’s oil palm yield?')
     st.write('Compare monthly state-level yield forecasts with and without Oceanic Niño Index (ONI) information, using real recorded data.')
     c1, c2, c3 = st.columns(3)
-    c1.markdown('**A0 · Environment**\n\nExtra Trees with 15 environmental variables and their histories.')
-    c2.markdown('**A1 · Environment + ONI**\n\nThe same model with seven ONI history features added.')
-    c3.markdown('**Seasonal mean**\n\nA benchmark based on earlier yields for the same calendar month.')
+    for column, heading, body in [
+        (c1, 'A0 · Environment', 'Extra Trees with 15 environmental variables and their histories.'),
+        (c2, 'A1 · Environment + ONI', 'The same model, with seven ONI history features added.'),
+        (c3, 'Seasonal mean', 'The average of earlier observed yields for the same calendar month.'),
+    ]:
+        column.markdown(f'**{heading}**\n\n{body}')
     st.markdown('**Try the demo**\n\n1. Open **Yield prediction** and run a forecast.\n2. Change the month or lead; use the chart toggles to compare the lines.\n3. Open **Climate warning** for the separate one-month yield-departure forecast.')
     st.caption('All model forecasts use real project inputs and 300 trees. Evaluation covers January 2023–May 2025; later months have no observed yield to verify.')
 
@@ -139,13 +211,13 @@ with prediction_tab:
         toggle_columns = st.columns(4)
         visible = []
         for column, name in zip(toggle_columns, ['Actual yield', 'A0', 'A1', 'Seasonal mean']):
-            if column.toggle(name, value=True, key=f'overlay-{name}'):
+            if column.toggle(name, value=name == 'A1', key=f'overlay-{name}'):
                 visible.append(name)
         if visible:
-            st.altair_chart(prediction_chart(chart_values(data, result), result, visible), width='stretch', theme=None)
+            stretch(st.plotly_chart, prediction_chart(chart_values(data, result), result, visible), config=CHART_CONFIG)
         else:
             st.info('Turn on at least one series to display the chart.')
-        st.caption('Lines show the saved 29-month evaluation forecasts at the selected lead. The vertical marker highlights the selected replay. Later replays appear as separate points.')
+        st.caption('Use the switches above or click a legend label to show or hide a series. The dotted marker is your selected month; later replays appear as separate points.')
         columns = st.columns(4)
         for column, label, value in zip(columns, ['A0 · Environment', 'A1 · Environment + ONI', 'Seasonal mean', 'Last available same month'],
                                          [main.iloc[0].p, main.iloc[1].p, first.seasonal_normal, first.same_month_last_year]):
@@ -161,9 +233,9 @@ with prediction_tab:
                 errors = pd.DataFrame({'Model': ['A0', 'A1', 'Seasonal mean', 'Last available same month'],
                                       'Prediction (t/ha/month)': [main.iloc[0].p, main.iloc[1].p, first.seasonal_normal, first.same_month_last_year]})
                 errors['Absolute error (kg/ha/month)'] = (errors['Prediction (t/ha/month)'] - result['actual']).abs() * 1000
-                st.dataframe(errors.round(3), hide_index=True, width='stretch')
+                stretch(st.dataframe, errors.round(3), hide_index=True)
         with st.expander('View the real model inputs'):
-            st.dataframe(result['inputs'], hide_index=True, width='stretch')
+            stretch(st.dataframe, result['inputs'], hide_index=True)
             st.caption('Missing inputs use medians learned from earlier training rows.')
         export = main.copy()
         export['climate_warning_t_ha_month'] = result['warning']
@@ -187,17 +259,7 @@ with warning_tab:
             st.metric('Recorded yield departure', f"{result['actual_anomaly'] * 1000:+.1f} kg/ha/month")
             st.write(f"Warning absolute error: {abs(result['warning'] - result['actual_anomaly']) * 1000:.1f} kg/ha/month. Zero-warning absolute error: {abs(result['actual_anomaly']) * 1000:.1f} kg/ha/month.")
     history = pd.read_csv(ARTIFACTS / 'warning_predictions.csv', parse_dates=['date'])
-    history['Yield departure (kg/ha/month)'] = history.elnino_warning * 1000
-    warning_line = alt.Chart(history).mark_line(color='#059669', strokeWidth=2.5).encode(
-        x=alt.X('date:T', title='Target month'),
-        y=alt.Y('Yield departure (kg/ha/month):Q', title='Yield departure (kg/ha/month)'),
-        tooltip=[alt.Tooltip('date:T', format='%b %Y'), alt.Tooltip('Yield departure (kg/ha/month):Q', format='.1f')])
-    warning_line = warning_line.transform_calculate(Prediction="'Climate warning'").encode(
-        color=alt.Color('Prediction:N', scale=alt.Scale(domain=['Climate warning', 'Zero warning'], range=['#059669', '#64748b']),
-                        legend=alt.Legend(title=None)))
-    zero_line = alt.Chart(pd.DataFrame({'value': [0], 'Prediction': ['Zero warning']})).mark_rule(strokeDash=[5, 4]).encode(
-        y='value:Q', color=alt.Color('Prediction:N', scale=alt.Scale(domain=['Climate warning', 'Zero warning'], range=['#059669', '#64748b'])))
-    st.altair_chart(light_chart((warning_line + zero_line).properties(height=280)), width='stretch', theme=None)
+    stretch(st.plotly_chart, warning_chart(history), config=CHART_CONFIG)
     st.caption('Saved warnings generated from real inputs, January 2019–October 2026.')
 
 with evaluation_tab:
@@ -208,13 +270,13 @@ with evaluation_tab:
     metric = {'MAE': 'Average miss (kg/ha/month)', 'RMSE': 'RMSE (kg/ha/month)', 'R²': 'R2 (%)'}[metric_name]
     direction = 'Higher is better' if metric_name == 'R²' else 'Lower is better'
     st.markdown(f'**{metric_name} · {direction}**')
-    st.altair_chart(evaluation_bars(scores, metric), width='stretch', theme=None)
+    stretch(st.plotly_chart, evaluation_bars(scores, metric), config=CHART_CONFIG)
     st.write('Lower MAE and RMSE are better. Higher R² is better; R² can be negative and is not an accuracy percentage.')
     st.info('Adding ONI helped at some leads, but neither yield model beat the seasonal-mean benchmark over this evaluation period.')
     warning_scores = pd.read_csv(ARTIFACTS / 'warning_results_readable.csv')
     warning_scores = warning_scores[warning_scores.cohort.eq('Same main evaluation months') & warning_scores.scored_target.eq('Yield anomaly')]
     st.markdown(f'**Separate one-month warning · {metric_name}**')
-    st.altair_chart(evaluation_bars(warning_scores, metric, warning=True), width='stretch', theme=None)
+    stretch(st.plotly_chart, evaluation_bars(warning_scores, metric, warning=True), config=CHART_CONFIG)
     with st.expander('View exact scores'):
-        st.dataframe(scores, hide_index=True, width='stretch')
-        st.dataframe(warning_scores.drop(columns=['cohort', 'scored_target']), hide_index=True, width='stretch')
+        stretch(st.dataframe, scores, hide_index=True)
+        stretch(st.dataframe, warning_scores.drop(columns=['cohort', 'scored_target']), hide_index=True)
