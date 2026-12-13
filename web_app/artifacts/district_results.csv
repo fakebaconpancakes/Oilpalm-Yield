@@ -1,0 +1,21 @@
+h,mode,features,model,MAE,RMSE,R2
+1,raw_yield,Pruned sat (no warning),Gradient Boosting,0.1347,0.1702,0.7681
+1,raw_yield,Pruned sat (no warning),LassoCV,0.1359,0.1672,0.7761
+1,raw_yield,Pruned sat (no warning),Extra Trees,0.1361,0.1691,0.7711
+1,raw_yield,Pruned sat + Part A warning,Gradient Boosting,0.1378,0.1744,0.7564
+1,raw_yield,Pruned sat + Part A warning,LassoCV,0.1405,0.1738,0.758
+1,raw_yield,Pruned sat + Part A warning,Extra Trees,0.1429,0.1766,0.7503
+1,raw_yield,Pruned sat (no warning),Random Forest,0.1443,0.1795,0.7421
+1,raw_yield,Pruned sat + Part A warning,Random Forest,0.1443,0.1794,0.7423
+1,raw_yield,Pruned sat + Part A warning,RidgeCV,0.1468,0.1789,0.7439
+1,raw_yield,Pruned sat (no warning),RidgeCV,0.1664,0.2032,0.6694
+3,anomaly_target,Pruned sat (no warning),Gradient Boosting,0.163,0.2121,0.6397
+3,anomaly_target,Pruned sat (no warning),Extra Trees,0.1633,0.2079,0.6539
+3,anomaly_target,Pruned sat (no warning),Random Forest,0.1648,0.2101,0.6465
+3,anomaly_target,Pruned sat + Part A warning,Extra Trees,0.165,0.2095,0.6486
+3,anomaly_target,Pruned sat + Part A warning,Gradient Boosting,0.1662,0.2171,0.6225
+3,anomaly_target,Pruned sat + Part A warning,Random Forest,0.1686,0.2145,0.6316
+3,anomaly_target,Pruned sat (no warning),RidgeCV,0.2302,0.2915,0.3197
+3,anomaly_target,Pruned sat + Part A warning,RidgeCV,0.2315,0.2921,0.3168
+3,anomaly_target,Pruned sat (no warning),LassoCV,0.2421,0.3119,0.2211
+3,anomaly_target,Pruned sat + Part A warning,LassoCV,0.2436,0.3128,0.2163

@@ -18,5 +18,5 @@ separate monthly climate-warning export. No district-level code is included.
 
 The notebook and script are two ways to run the same study; running both is optional.
 
-Presentation demo: web_app/.
-From the project root: python -m streamlit run PartA_State_Ablation/web_app/app.py
+Presentation demo: ../web_app/ (combined state and district app).
+From the project root: python -m streamlit run web_app/app.py
