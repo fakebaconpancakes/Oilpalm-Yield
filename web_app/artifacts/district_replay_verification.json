@@ -261,5 +261,6 @@
       "current_replay": 0.6484350282056242
     }
   ],
-  "replay_scores_sha256": "7f2ffbb50e3f8a02436d38e15ac01fe92d3c49618b1c242ddc6c950188a42f1b"
+  "replay_scores_sha256": "cd08b97d49ea24a84cd58b38354d96212fb620b6b8cf2b1b4e3d6094382b55bb",
+  "hash_normalization": "CRLF to LF"
 }

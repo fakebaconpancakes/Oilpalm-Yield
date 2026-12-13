@@ -1,15 +1,16 @@
 {
   "source_directory": "tools/PartA_State_Ablation/outputs",
   "input_file": "PartA_State_Ablation/data/state_features.csv",
-  "input_sha256": "8661c93b0747c53be982127c98c434036f064f00632aa62b38e1eba29c0185e9",
+  "input_sha256": "980416fde1bc21deb5ed3421432348050d2c284ec06b072c68e6af3373bd9489",
   "artifacts": {
-    "frozen_settings.json": "2ddf0e6ac564729ef666f8b513c105b2c590af02da064d388288134746de89d5",
-    "warning_audit.csv": "34230ed8d4cf205f966cb84ab5087cc103d7d2cd76bfdb26729068670c2b7c36",
-    "results_readable.csv": "0c361bda6c4b0a4c9d5a4dbded092ae5825a0aa744c70685ac0bc7809b4570ee",
-    "warning_results_readable.csv": "99ae7b18fcca8153424b84bfdb6cc158c8bc5bfaecd96543cdc78038e6d691cf",
-    "warning_predictions.csv": "0cf857a8a701e2cc53ed6c9c71e5c9be8ce78590f1cf1bd0e2ba538244a800f0",
-    "predictions.csv": "e968ccb759cff8b3a6455315f067f89560038aa236ee61fdfb74e7e0dcba8724"
+    "frozen_settings.json": "a4755261792067066776b83cfe19e4e34195f971acaa342661db830d7388f0e9",
+    "warning_audit.csv": "0896c7ef168c14578fd06595ca39cec67b966f2b36058465f685bfcbe6b95a1d",
+    "results_readable.csv": "b67964d6354b8eac1fe40141fe5f34e84e7b417a5d71429a5783f5e1f0432ff4",
+    "warning_results_readable.csv": "e8f881842d0711333c17e98d6324fc8ce773e7c41d3478d37dad1bbe2da4fec9",
+    "warning_predictions.csv": "85842652ea2e0669cc14339e5707984dca4f2fe60084f8bd0f08fa170bab89f5",
+    "predictions.csv": "1930338ac391af096b2614aa13b30842384179b1b04a16047b65b7e1514a73d0"
   },
   "trees": 300,
-  "synthetic_data": false
+  "synthetic_data": false,
+  "hash_normalization": "CRLF to LF"
 }

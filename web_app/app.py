@@ -37,12 +37,18 @@ def stretch(render, *args, **kwargs):
         kwargs['use_container_width'] = True
     return render(*args, **kwargs)
 
+def text_fingerprint(path):
+    """Check content consistently across Windows and Git/Linux line endings."""
+    content = Path(path).read_bytes().replace(b'\r\n', b'\n')
+    return hashlib.sha256(content).hexdigest()
+
+
 def load_study():
     manifest = json.loads((ARTIFACTS / 'manifest.json').read_text())
-    if hashlib.sha256(DATA_FILE.read_bytes()).hexdigest() != manifest['input_sha256']:
+    if text_fingerprint(DATA_FILE) != manifest['input_sha256']:
         raise ValueError('The input dataset has changed since these settings were exported.')
     for name, fingerprint in manifest['artifacts'].items():
-        if hashlib.sha256((ARTIFACTS / name).read_bytes()).hexdigest() != fingerprint:
+        if text_fingerprint(ARTIFACTS / name) != fingerprint:
             raise ValueError(f'The saved study artifact has changed: {name}.')
     data = load_inputs(DATA_FILE)
     frozen = json.loads((ARTIFACTS / 'frozen_settings.json').read_text())
@@ -89,7 +95,7 @@ def load_district_study(source_version):
     """Read the supplied notebook's definitions without running its experiments."""
     provenance = json.loads((ARTIFACTS / 'district_provenance.json').read_text())
     for name, expected in provenance['source_sha256'].items():
-        if hashlib.sha256((ROOT.parent / name).read_bytes()).hexdigest() != expected:
+        if text_fingerprint(ROOT.parent / name) != expected:
             raise ValueError('District source files have changed since the demo was integrated.')
     notebook = json.loads((DISTRICT_PROJECT / 'Johor_PartB_Modelling.ipynb').read_text(encoding='utf-8'))
     cells = notebook['cells']

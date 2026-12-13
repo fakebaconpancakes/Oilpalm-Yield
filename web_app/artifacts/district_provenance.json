@@ -1,9 +1,10 @@
 {
   "source_sha256": {
     "PartB_District_Ablation/Johor_PartB_Modelling.ipynb": "16d1806f3674c5b435ec57858aa04e9f475e5fe366c300b93834c21bcec32239",
-    "PartB_District_Ablation/data/partB_district_features.csv": "08ff5621e14155c483045bd6c5d7f8e6b447b8fddf66f04569124db6caba7c47",
-    "PartB_District_Ablation/data/partA_elnino_warning.csv": "598592321d19d59ba8fe3398f8b8f299b15332996678e511a447dd73aea0cf55"
+    "PartB_District_Ablation/data/partB_district_features.csv": "b44bea0e2e4887434aff8b13ef1c1a81d6d1c9e977d3f01634f50c5c8a2d2cfd",
+    "PartB_District_Ablation/data/partA_elnino_warning.csv": "0d73c32301a423131df2374f07e454c376648922bcb50bddd5ce57a36cfe33f9"
   },
   "results_source": "Final warning comparison saved in notebook cell 18; no source code modified.",
-  "district_results_sha256": "dfab73e4e2a48bd103715484e4ffd8acaa7aac26269c085c7f5067afba96a7e4"
+  "district_results_sha256": "9a411c8a4e56dca191d6920697cbe1341e628fed90036c1d9ee7fb383450c778",
+  "hash_normalization": "CRLF to LF"
 }
