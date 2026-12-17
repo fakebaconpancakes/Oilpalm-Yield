@@ -8,3 +8,6 @@ __pycache__/
 *.py[cod]
 .ipynb_checkpoints/
 slide
+.gitignore
+PartB_District_Ablation/partB_outputs/
+PartB_District_Ablation/Johor_PartB_Modelling_Copy.ipynb
